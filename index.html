@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261129-061958 -->
+<!-- build 20261129-081241 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -1738,7 +1738,7 @@ function App() {
     let next = list.map((x) =>
       x.id === id ? { ...x, state: how === "done" ? "done" : "reentered", resolved: Date.now() } : x
     );
-    if (how === "later")
+    if (how === "later" || how === "worked")
       next = [
         ...next,
         {
@@ -1747,14 +1747,15 @@ function App() {
           state: "open",
           resolved: undefined,
           created: Date.now(),
-          benchUntil: Date.now() + LATER_BENCH_MS,
+          // Later hides it a while; Worked on it keeps it in play, just at the back
+          benchUntil: how === "later" ? Date.now() + LATER_BENCH_MS : null,
           dot: null,
         },
       ];
     const entry = {
       id: uid(),
       text: t.text,
-      how: how === "done" ? "done" : "reenter",
+      how: how === "done" ? "done" : how === "worked" ? "worked" : "reenter",
       list: key,
       ts: Date.now(),
     };
@@ -1766,7 +1767,7 @@ function App() {
       held: clearHeld(key, id),
       front: { ...data.front, [key]: (data.front && data.front[key]) === id ? null : (data.front || {})[key] },
     });
-    ping(how === "done" ? "Done" : "Back in the pile — off the deck for a while");
+    ping(how === "done" ? "Done" : how === "worked" ? "Worked on — back of the list" : "Back in the pile — off the deck for a while");
   };
 
   // ————— the Android widgets —————
@@ -2529,6 +2530,11 @@ function App() {
                 </button>
               </div>
             )}
+            {!front.virtual && !(editTaskId === front.id && editFrom === "deck") && (
+              <button onClick={() => { resolveTask(activeKey, front.id, "worked"); if (onAct) onAct("worked"); }} className="w-full py-2 mt-2" style={btnWwOutline}>
+                WORKED ON IT ↻ — KEEP IT ON THE LIST
+              </button>
+            )}
             {deck.slice(1).map((t) => (
               <div key={t.id} className="mt-2" style={{ opacity: 0.85 }}>
                 <div className="flex items-center gap-2">
@@ -2765,6 +2771,17 @@ function App() {
                   DONE ✓
                 </button>
               </div>
+              <button
+                onClick={() => {
+                  resolveTask(deckKey, t.id, "worked");
+                  pathOnAct("worked");
+                  setPathSkip(0);
+                }}
+                className="w-full py-2 mt-2"
+                style={btnWwOutline}
+              >
+                WORKED ON IT ↻ — KEEP IT ON THE LIST
+              </button>
               {n > 1 && (
                 <button onClick={() => setPathSkip(pathSkip + 1)} className="w-full py-2 mt-2" style={btnGhost}>
                   A DIFFERENT ONE ▸
@@ -2877,6 +2894,9 @@ function App() {
                         style={{ ...small, color: T.ww }}
                       >
                         DONE ✓
+                      </button>
+                      <button onClick={() => resolveTask(deckKey, t.id, "worked")} style={{ ...small, color: T.ww }}>
+                        WORKED ON IT
                       </button>
                       <button onClick={() => resolveTask(deckKey, t.id, "later")} style={{ ...small, color: T.fm }}>
                         ↻ LATER
@@ -4468,7 +4488,7 @@ function App() {
                         <span style={{ fontWeight: 600 }}>{e.text}</span>
                         <span style={{ color: T.sub, fontSize: 11.5 }}>
                           {" "}
-                          · {e.how === "done" ? "done" : e.how === "door" ? "two-minute door" : "progressed"}
+                          · {e.how === "done" ? "done" : e.how === "door" ? "two-minute door" : e.how === "worked" ? "worked on" : "later"}
                         </span>
                       </span>
                     )}
