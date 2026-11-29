@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261129-084035 -->
+<!-- build 20261129-091518 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -278,17 +278,30 @@ const sizeForMind = (mind) => (mind === "wuwei" ? "big" : "small");
 //   simple   · read, watch, listen — media, links
 const URL_RE = /(https?:\/\/[^\s]+)/i;
 const FIT_SIMPLE_VERB = /^\s*(read|re-read|reread|listen|watch|look at|skim|browse|check out|view)\b/i;
-const FIT_WUWEI = /\b(plan|planning|design|strategy|strategi[sz]e|think through|think about|figure out|research|outline|draft|write|vision|architect|decide|brainstorm|rethink|map out|roadmap|learn|build|create|prototype)\b/i;
+const FIT_WUWEI = /\b(reflect|think|envision|explore|plan|planning|design|strategy|strategi[sz]e|think through|think about|figure out|research|outline|draft|write|vision|architect|decide|brainstorm|rethink|map out|roadmap|learn|build|create|prototype)\b/i;
 const FIT_FULL = /\b(call|phone|email|e-mail|text|message|schedule|book|pay|buy|order|fix|repair|send|reply|respond|fill|sign|file|clean|tidy|return|cancel|renew|update|submit|pick up|drop off|ask|set up|install|organi[sz]e|sort|move|wash|mow|do)\b/i;
 const FIT_MEDIA = /\b(podcast|video|article|youtube|episode|newsletter|essay|book|paper|talk|lecture|documentary)\b/i;
+const FIT_MAKING = /\b(work on|working on|make|making|build|record|edit|publish|finish|launch|ship|post)\b/i;
 const fitOf = (t) => {
   const raw = (t && t.text) || "";
   const x = raw.replace(URL_RE, " ");
   if (FIT_SIMPLE_VERB.test(x)) return "simple";
   if (FIT_WUWEI.test(x)) return "wuwei";
   if (FIT_FULL.test(x)) return "fullmind";
-  if (FIT_MEDIA.test(x) || URL_RE.test(raw)) return "simple";
+  // media words mean watching/reading — unless it's making or working on the thing
+  if (URL_RE.test(raw) || (FIT_MEDIA.test(x) && !FIT_MAKING.test(x))) return "simple";
   return sizeOf(t) === "big" ? "wuwei" : "fullmind";
+};
+// every task belongs to exactly one step of the path, so stepping down always shows something different:
+//   I   Wu Wei    · Big tasks, and Wu Wei-worded tasks that are urgent or dotted
+//   III simple    · read / watch / listen (small)
+//   II  Full Mind · every other small task
+const stepOf = (t, imp) => {
+  if (sizeOf(t) === "big") return 0;
+  const fit = fitOf(t);
+  if (fit === "simple") return 2;
+  if (fit === "wuwei" && (imp === "urgent" || t.dot)) return 0;
+  return 1;
 };
 const linkOf = (t) => {
   const m = ((t && t.text) || "").match(URL_RE);
@@ -2666,9 +2679,7 @@ function App() {
     const picks =
       pathLevel <= 2
         ? freeOf(deckKey)
-            .filter((t) => fitOf(t) === ["wuwei", "fullmind", "simple"][pathLevel])
-            // Wu Wei earns only what matters: urgent, dotted, or Big
-            .filter((t) => pathLevel !== 0 || effImp(t) === "urgent" || t.dot || sizeOf(t) === "big")
+            .filter((t) => stepOf(t, effImp(t)) === pathLevel)
             .sort(
               (a, b) =>
                 rank(a) - rank(b) ||
@@ -2677,19 +2688,6 @@ function App() {
                 (a.created || 0) - (b.created || 0)
             )
         : [];
-    // if no task's words fit, fall back — Wu Wei takes Big tasks, then dotted ones;
-    // Full Mind takes anything that isn't a read/watch/listen
-    if (!picks.length && pathLevel <= 1) {
-      const sorter = (a, b) => rank(a) - rank(b) || (a.created || 0) - (b.created || 0);
-      const pool = freeOf(deckKey).filter((t) => fitOf(t) !== "simple");
-      const fb =
-        pathLevel === 0
-          ? [...pool.filter((t) => sizeOf(t) === "big"), ...pool.filter((t) => sizeOf(t) !== "big" && t.dot)]
-          : pool;
-      fb.sort(sorter);
-      const seen = new Set();
-      fb.forEach((t) => !seen.has(t.id) && (seen.add(t.id), picks.push(t)));
-    }
     const rec = picks.length ? picks[pathSkip % picks.length] : null;
     const front = pathLevel <= 1 ? rec : null;
     // urgents that don't fit this step still show, underneath
@@ -2871,6 +2869,7 @@ function App() {
             <div className="px-4 py-4 mb-3" style={{ ...card, borderLeft: `4px solid ${P.color}` }}>
               <p style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 13.5, color: T.sub }}>
                 Nothing on the list fits {P.name} right now.
+                {pathLevel === 0 ? " Mark a task Big, or dot one, to put it here." : ""}
               </p>
             </div>
           ))}
@@ -4987,7 +4986,7 @@ function App() {
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
       `}</style>
 
-      <div className="max-w-md mx-auto px-5 pt-6 pb-28">
+      <div className="max-w-md mx-auto px-5 pt-6 pb-28" style={{ paddingBottom: 170 }}>
         {/* title page header */}
         <div className="flex flex-col items-center mb-6">
           <div className="flex items-center">
