@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261129-081241 -->
+<!-- build 20261129-082820 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -1560,7 +1560,9 @@ function App() {
     if (Date.now() < due.getTime()) return;
     const stamp = "review:" + due.toDateString();
     const home = data.tasks.home || [];
-    if (home.some((t) => t.daily === stamp)) return;
+    // once a day, ever — deleting or sweeping it away must not bring it back
+    if (data.reviewMade === stamp) return;
+    if (home.some((t) => t.daily === stamp)) return commit({ ...data, reviewMade: stamp });
     // yesterday's untouched copy doesn't pile up
     const kept = home.filter((t) => !(t.daily && String(t.daily).startsWith("review:") && t.state === "open"));
     const fresh = {
@@ -1568,7 +1570,7 @@ function App() {
       daily: stamp,
       created: due.getTime(),
     };
-    commit({ ...data, tasks: { ...data.tasks, home: [...kept, fresh] } });
+    commit({ ...data, reviewMade: stamp, tasks: { ...data.tasks, home: [...kept, fresh] } });
   }, [loaded, minuteTick, data, S.reviewAt]);
 
   useEffect(() => {
