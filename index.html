@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261128-154749 -->
+<!-- build 20261129-061958 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -2657,6 +2657,8 @@ function App() {
       pathLevel <= 2
         ? freeOf(deckKey)
             .filter((t) => fitOf(t) === ["wuwei", "fullmind", "simple"][pathLevel])
+            // Wu Wei earns only what matters: urgent, dotted, or Big
+            .filter((t) => pathLevel !== 0 || effImp(t) === "urgent" || t.dot || sizeOf(t) === "big")
             .sort(
               (a, b) =>
                 rank(a) - rank(b) ||
@@ -2665,14 +2667,14 @@ function App() {
                 (a.created || 0) - (b.created || 0)
             )
         : [];
-    // never an empty step: if no task's words fit, fall back — Wu Wei takes Big tasks, then important ones;
+    // if no task's words fit, fall back — Wu Wei takes Big tasks, then dotted ones;
     // Full Mind takes anything that isn't a read/watch/listen
     if (!picks.length && pathLevel <= 1) {
       const sorter = (a, b) => rank(a) - rank(b) || (a.created || 0) - (b.created || 0);
       const pool = freeOf(deckKey).filter((t) => fitOf(t) !== "simple");
       const fb =
         pathLevel === 0
-          ? [...pool.filter((t) => sizeOf(t) === "big"), ...pool.filter((t) => sizeOf(t) !== "big" && effImp(t) !== "normal")]
+          ? [...pool.filter((t) => sizeOf(t) === "big"), ...pool.filter((t) => sizeOf(t) !== "big" && t.dot)]
           : pool;
       fb.sort(sorter);
       const seen = new Set();
