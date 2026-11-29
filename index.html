@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261129-082820 -->
+<!-- build 20261129-084035 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -1721,11 +1721,13 @@ function App() {
       editTaskImp === "important" && editTaskDate
         ? new Date(editTaskDate + "T09:00").getTime()
         : null;
+    // a date already past would make it urgent again the moment it saves — drop it
+    const whenOk = when && when > Date.now() ? when : null;
     setTasks(
       key,
       (data.tasks[key] || []).map((t) =>
         t.id === editTaskId
-          ? { ...t, text: v, imp: editTaskImp, size: editTaskMind, urgentAt: when, unsorted: false }
+          ? { ...t, text: v, imp: editTaskImp, size: editTaskMind, urgentAt: whenOk, unsorted: false }
           : t
       )
     );
@@ -2401,7 +2403,7 @@ function App() {
     setEditTaskText(t.text);
     setEditTaskImp(t.imp || "normal");
     setEditTaskMind(sizeOf(t));
-    setEditTaskDate(t.urgentAt ? toLocalInput(t.urgentAt).slice(0, 10) : "");
+    setEditTaskDate(t.urgentAt && t.urgentAt > Date.now() ? toLocalInput(t.urgentAt).slice(0, 10) : "");
     setEditFrom("deck");
   };
   const TaskEditorFor = (activeKey) => (
@@ -3845,7 +3847,7 @@ function App() {
                           setEditTaskText(t.text);
                           setEditTaskImp(t.imp || "normal");
                           setEditTaskMind(sizeOf(t));
-                          setEditTaskDate(t.urgentAt ? toLocalInput(t.urgentAt).slice(0, 10) : "");
+                          setEditTaskDate(t.urgentAt && t.urgentAt > Date.now() ? toLocalInput(t.urgentAt).slice(0, 10) : "");
                           setEditFrom("list");
                         }}
                         className="shrink-0"
