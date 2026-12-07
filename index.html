@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261129-091518 -->
+<!-- build 20261207-090418 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -104,6 +104,9 @@ const T = {
   fm: "#95700E", // gold leaf — Full Mind
   ww: "#2F5D3F", // verdigris — Wu Wei
   np: "#7C2018", // blood red — NOPE
+  bh: "#8A5A2B", // umber — Busy Hands
+  ti: "#3E5C76", // slate blue — Taking In
+  rs: "#5E4B6E", // dusk violet — Rest
   rubric: "#963A1E", // rubrication for headers
 };
 
@@ -126,6 +129,24 @@ const STATES = {
     tag: "ready to work, but carrying a lot",
     color: T.fm,
   },
+  busyhands: {
+    key: "busyhands",
+    name: "Busy Hands",
+    tag: "the body moves, the mind rests",
+    color: T.bh,
+  },
+  takingin: {
+    key: "takingin",
+    name: "Taking In",
+    tag: "read, watch, listen",
+    color: T.ti,
+  },
+  rest: {
+    key: "rest",
+    name: "Rest",
+    tag: "meditate, nap, walk — on a timer",
+    color: T.rs,
+  },
   nope: {
     key: "nope",
     name: "Nope",
@@ -143,8 +164,12 @@ const PATH = [
     line: "Start here. If it pulls you in, stay with it." },
   { key: "fullmind", state: "fullmind", name: "Full Mind", tag: "something you can throw yourself into", color: T.fm,
     line: "Something well defined. Throw yourself in and let the task pull you up." },
-  { key: "simple", state: "nope", name: "Something Simple", tag: "a small way back in", color: T.rubric,
-    line: "Meditation is your most reliable way in." },
+  { key: "busyhands", state: "busyhands", name: "Busy Hands", tag: "the body moves, the mind rests", color: T.bh,
+    line: "Let your hands lead. Moving the body clears the head." },
+  { key: "takingin", state: "takingin", name: "Taking In", tag: "read, watch, listen", color: T.ti,
+    line: "Take in something worth having — the edifying over the dumb." },
+  { key: "rest", state: "rest", name: "Rest", tag: "meditate, nap, walk — on a timer", color: T.rs,
+    line: "Meditation is your most reliable way in. Rest on a timer is a step toward." },
   { key: "stack", state: "nope", name: "The Nope Stack", tag: "rest, still facing toward", color: T.np,
     line: "Rest still faces toward. A nap, a book, or a good game beats turning away." },
 ];
@@ -280,6 +305,7 @@ const URL_RE = /(https?:\/\/[^\s]+)/i;
 const FIT_SIMPLE_VERB = /^\s*(read|re-read|reread|listen|watch|look at|skim|browse|check out|view)\b/i;
 const FIT_WUWEI = /\b(reflect|think|envision|explore|plan|planning|design|strategy|strategi[sz]e|think through|think about|figure out|research|outline|draft|write|vision|architect|decide|brainstorm|rethink|map out|roadmap|learn|build|create|prototype)\b/i;
 const FIT_FULL = /\b(call|phone|email|e-mail|text|message|schedule|book|pay|buy|order|fix|repair|send|reply|respond|fill|sign|file|clean|tidy|return|cancel|renew|update|submit|pick up|drop off|ask|set up|install|organi[sz]e|sort|move|wash|mow|do)\b/i;
+const FIT_HANDS = /\b(tidy|clean|organi[sz]e|pick up|put away|wash|mow|cook|sweep|vacuum|laundry|dishes|measure|hang|carry|move|haul|declutter|errands?|groceries|drop off|garden|gardening|weed|rake|paint|assemble|install|repair)\b/i;
 const FIT_MEDIA = /\b(podcast|video|article|youtube|episode|newsletter|essay|book|paper|talk|lecture|documentary)\b/i;
 const FIT_MAKING = /\b(work on|working on|make|making|build|record|edit|publish|finish|launch|ship|post)\b/i;
 const fitOf = (t) => {
@@ -287,22 +313,31 @@ const fitOf = (t) => {
   const x = raw.replace(URL_RE, " ");
   if (FIT_SIMPLE_VERB.test(x)) return "simple";
   if (FIT_WUWEI.test(x)) return "wuwei";
+  if (FIT_HANDS.test(x)) return "hands";
   if (FIT_FULL.test(x)) return "fullmind";
   // media words mean watching/reading — unless it's making or working on the thing
   if (URL_RE.test(raw) || (FIT_MEDIA.test(x) && !FIT_MAKING.test(x))) return "simple";
   return sizeOf(t) === "big" ? "wuwei" : "fullmind";
 };
 // every task belongs to exactly one step of the path, so stepping down always shows something different:
-//   I   Wu Wei    · Big tasks, and Wu Wei-worded tasks that are urgent or dotted
-//   III simple    · read / watch / listen (small)
-//   II  Full Mind · every other small task
+//   I   Wu Wei     · Big tasks, and Wu Wei-worded tasks that are urgent or dotted
+//   II  Full Mind  · every other small task
+//   III Busy Hands · tidy, clean, organize, errands, measure, cook…
+//   IV  Taking In  · read / watch / listen, media, links
+//   (V Rest and VI the Nope stack hold timers and the stack, not tasks)
 const stepOf = (t, imp) => {
   if (sizeOf(t) === "big") return 0;
   const fit = fitOf(t);
-  if (fit === "simple") return 2;
+  if (fit === "simple") return 3;
+  if (fit === "hands") return 2;
   if (fit === "wuwei" && (imp === "urgent" || t.dot)) return 0;
   return 1;
 };
+// ————— sync: the open task list goes to a private repo so Claude's twice-weekly review can read it;
+// the review writes back review.json (links added automatically, other ideas offered as suggestions) —————
+const SYNC_REPO = "kmwhealton/mind-and-miles-data";
+const SYNC_API = "https://api.github.com/repos/" + SYNC_REPO + "/contents/";
+const b64enc = (str) => btoa(unescape(encodeURIComponent(str)));
 const linkOf = (t) => {
   const m = ((t && t.text) || "").match(URL_RE);
   return m ? m[1] : null;
@@ -571,7 +606,19 @@ function App() {
   const [pathAsk, setPathAsk] = useState(false); // "too big a lift": offering two minutes first
   const [pathClimb, setPathClimb] = useState(false); // something got done: offer a step up
   const [pathSkip, setPathSkip] = useState(0); // "a different one" on the path
-  const [pathState, setPathState] = useState(null); // state to log once the current change has saved
+  const [pathState, setPathState] = useState(null);
+  const [syncKey, setSyncKey] = useState(() => {
+    try {
+      return localStorage.getItem(KEY + "_sync") || "";
+    } catch (e) {
+      return "";
+    }
+  });
+  const [syncKeyDraft, setSyncKeyDraft] = useState("");
+  const [syncStatus, setSyncStatus] = useState(null); // { ok, at, msg }
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const lastPushedRef = useRef(null);
+  const pullRef = useRef(null); // state to log once the current change has saved
   const editStack = "off"; // the one Nope stack (stored under its old "home" key)
 
   // meditation timer
@@ -914,7 +961,12 @@ function App() {
     } catch (e) {}
     commit({ ...data, ...extra, checkins: [c, ...data.checkins] });
     setActiveCheckin(c.id);
-    setView({ name: "state", state: stateKey });
+    const li = PATH.findIndex((x) => x.state === stateKey);
+    setPathSkip(0);
+    setPathAsk(false);
+    setPathClimb(false);
+    setPathLevel(li < 0 ? 0 : li);
+    setView({ name: "now" });
   };
   const setCheckinField = (id, k, v) =>
     commit({
@@ -935,10 +987,10 @@ function App() {
     setPathSkip(0);
     setPathAsk(false);
     setPathClimb(false);
-    const n = Math.min(3, pathLevel + 1);
-    if (n === 3) {
+    const n = Math.min(PATH.length - 1, pathLevel + 1);
+    if (n === PATH.length - 1) {
       const st = data.stacks.off || [];
-      // "Something simple" already offered the timer, so the stack starts below Meditate
+      // Rest already offered the timer, so the stack starts below Meditate
       setNopeIdx(st.length > 1 && /medit/i.test(st[0]) ? 1 : 0);
       setNopeDir(1);
     }
@@ -960,9 +1012,15 @@ function App() {
     setActiveCheckin(c.id);
   };
   const pathMeditate = (sec, item = "Meditate") => {
-    pathTry(item, "nope");
+    pathTry(item, "rest");
     startMeditation(sec, null);
     setMedOrigin("path");
+  };
+  const pathRest = (r, min) => {
+    pathTry(r.label, "rest");
+    startMeditation(min * 60, null);
+    setMedOrigin("path");
+    setMedLine(r.line);
   };
   const pathDoor = (text) => {
     startDoor(text);
@@ -1586,6 +1644,176 @@ function App() {
     commit({ ...data, reviewMade: stamp, tasks: { ...data.tasks, home: [...kept, fresh] } });
   }, [loaded, minuteTick, data, S.reviewAt]);
 
+  // ————— sync with the private repo —————
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const gh = (path, opts = {}) =>
+    fetch(SYNC_API + path, {
+      ...opts,
+      headers: { Authorization: "Bearer " + syncKey, Accept: "application/vnd.github+json", ...(opts.headers || {}) },
+    });
+  const syncPayload = (d) => ({
+    app: "Mind & Miles",
+    tasks: (d.tasks.home || [])
+      .filter((t) => t.state === "open")
+      .map((t) => ({
+        id: t.id,
+        text: t.text,
+        imp: t.imp,
+        size: sizeOf(t),
+        dot: !!t.dot,
+        urgentOn: t.urgentAt ? new Date(t.urgentAt).toISOString().slice(0, 10) : null,
+        created: t.created ? new Date(t.created).toISOString().slice(0, 10) : null,
+        first: t.first || null,
+        step: PATH[stepOf(t, effImp(t))].name,
+      })),
+    recentlyDone: (d.taskLog || [])
+      .filter((x) => x.how === "done" && x.ts > Date.now() - 14 * 864e5)
+      .slice(0, 40)
+      .map((x) => x.text),
+    lastReviewApplied: d.reviewId || null,
+    skipped: (d.reviewSkipped || []).slice(0, 100),
+  });
+  const pushTasks = async (force) => {
+    if (!syncKey) return;
+    const body = syncPayload(dataRef.current);
+    const sig = JSON.stringify(body);
+    if (!force && sig === lastPushedRef.current) return;
+    try {
+      const put = async () => {
+        const g = await gh("tasks.json");
+        const sha = g.ok ? (await g.json()).sha : undefined;
+        return gh("tasks.json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: "sync tasks",
+            content: b64enc(JSON.stringify({ ...body, syncedAt: new Date().toISOString() }, null, 2)),
+            ...(sha ? { sha } : {}),
+          }),
+        });
+      };
+      let r = await put();
+      if (r.status === 409 || r.status === 422) r = await put();
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "key not accepted" : r.status === 404 ? "repo not found" : "error " + r.status);
+      lastPushedRef.current = sig;
+      setSyncStatus({ ok: true, at: Date.now() });
+    } catch (e) {
+      setSyncStatus({ ok: false, at: Date.now(), msg: (e && e.message) || "offline" });
+    }
+  };
+  // a review arrives: links go straight in; everything else waits for a tap
+  const applyReview = (rv) => {
+    const d = dataRef.current;
+    if (!rv || !rv.id || rv.id === d.reviewId) return;
+    const home = [...(d.tasks.home || [])];
+    const byId = (id) => home.findIndex((t) => t.id === id && t.state === "open");
+    let links = 0;
+    const pending = [];
+    (rv.changes || []).forEach((c) => {
+      const i = byId(c.taskId);
+      if (i < 0) return;
+      if (c.kind === "link" && c.url && /^https?:\/\//.test(c.url)) {
+        if (!linkOf(home[i])) {
+          home[i] = { ...home[i], text: home[i].text.trim() + " " + c.url };
+          links++;
+        }
+      } else if (["first", "rename", "close", "duplicate", "set"].includes(c.kind)) {
+        pending.push({ ...c, rid: uid() });
+      }
+    });
+    commit({
+      ...d,
+      tasks: { ...d.tasks, home },
+      reviewId: rv.id,
+      reviewAt: rv.reviewedAt || new Date().toISOString(),
+      reviewNote: rv.summary || null,
+      reviewLinks: links,
+      reviewPending: pending,
+    });
+    ping("Claude reviewed your list" + (links ? ` · ${links} link${links === 1 ? "" : "s"} added` : ""));
+  };
+  const pullReview = async () => {
+    if (!syncKey) return;
+    try {
+      const r = await gh("review.json", { headers: { Accept: "application/vnd.github.raw+json" } });
+      if (r.status === 404) return;
+      if (!r.ok) throw new Error("error " + r.status);
+      applyReview(JSON.parse(await r.text()));
+    } catch (e) {}
+  };
+  pullRef.current = pullReview;
+  const decideSuggestion = (sg, apply) => {
+    const d = dataRef.current;
+    let home = [...(d.tasks.home || [])];
+    let log = d.taskLog || [];
+    const i = home.findIndex((t) => t.id === sg.taskId && t.state === "open");
+    if (apply && i >= 0) {
+      const t = home[i];
+      if (sg.kind === "first") home[i] = { ...t, first: sg.step };
+      if (sg.kind === "rename" && sg.text) {
+        const link = linkOf(t);
+        home[i] = { ...t, text: link && !URL_RE.test(sg.text) ? sg.text.trim() + " " + link : sg.text.trim() };
+      }
+      if (sg.kind === "set")
+        home[i] = { ...t, ...(sg.imp ? { imp: sg.imp, urgentAt: null } : {}), ...(sg.size ? { size: sg.size } : {}) };
+      if (sg.kind === "close") {
+        home[i] = { ...t, state: "done", resolved: Date.now() };
+        log = [{ id: uid(), text: t.text, how: "done", list: "home", ts: Date.now() }, ...log];
+      }
+      if (sg.kind === "duplicate") home = home.filter((x) => x.id !== t.id);
+    }
+    commit({
+      ...d,
+      tasks: { ...d.tasks, home },
+      taskLog: log,
+      reviewPending: (d.reviewPending || []).filter((x) => x.rid !== sg.rid),
+      reviewSkipped: apply ? d.reviewSkipped || [] : [{ taskId: sg.taskId, kind: sg.kind }, ...(d.reviewSkipped || [])].slice(0, 100),
+    });
+  };
+  const suggestionText = (sg) => {
+    const t = (dataRef.current.tasks.home || []).find((x) => x.id === sg.taskId);
+    const name = t ? labelOf(t) : "(task)";
+    if (sg.kind === "first") return { name, what: "First step: " + sg.step };
+    if (sg.kind === "rename") return { name, what: "Reword to: " + sg.text };
+    if (sg.kind === "close") return { name, what: "Looks finished or stale — mark it done" };
+    if (sg.kind === "duplicate") return { name, what: "Duplicate — remove it" };
+    if (sg.kind === "set")
+      return { name, what: "Change to " + [sg.imp, sg.size].filter(Boolean).join(", ") };
+    return { name, what: sg.kind };
+  };
+  // push a while after any task change; pull on open, every half hour, and on coming back to the app
+  useEffect(() => {
+    if (!loaded || !syncKey) return;
+    const tm = setTimeout(() => pushTasks(false), 3000);
+    return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, syncKey, data.tasks]);
+  useEffect(() => {
+    if (!loaded || !syncKey) return;
+    if (minuteTick % 30 === 0) pullReview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, syncKey, minuteTick]);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "visible" && pullRef.current) pullRef.current();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  const saveSyncKey = () => {
+    const v = syncKeyDraft.trim();
+    try {
+      if (v) localStorage.setItem(KEY + "_sync", v);
+      else localStorage.removeItem(KEY + "_sync");
+    } catch (e) {}
+    lastPushedRef.current = null;
+    setSyncKey(v);
+    setSyncKeyDraft("");
+    setSyncStatus(null);
+    ping(v ? "Key saved — syncing" : "Sync turned off");
+  };
+
   useEffect(() => {
     const t = setInterval(() => setMinuteTick((x) => x + 1), 60e3);
     return () => clearInterval(t);
@@ -2011,7 +2239,7 @@ function App() {
       d0.setDate(d0.getDate() - k);
       const dayStart = d0.getTime();
       const dayEnd = dayStart + 864e5;
-      const totals = { wuwei: 0, fullmind: 0, nope: 0 };
+      const totals = Object.fromEntries(Object.keys(STATES).map((k) => [k, 0]));
       const segs = [];
       let cursor = dayStart;
       stateIntervals
@@ -2037,14 +2265,20 @@ function App() {
     return days;
   })();
 
-  const weekStateTotals = dayTallies.reduce(
-    (a, d) => ({
-      wuwei: a.wuwei + d.totals.wuwei,
-      fullmind: a.fullmind + d.totals.fullmind,
-      nope: a.nope + d.totals.nope,
-    }),
-    { wuwei: 0, fullmind: 0, nope: 0 }
-  );
+  const weekStateTotals = dayTallies.reduce((a, d) => {
+    Object.keys(STATES).forEach((k) => (a[k] = (a[k] || 0) + (d.totals[k] || 0)));
+    return a;
+  }, {});
+  // "4h wu wei · 2h full mind · …" for any set of totals, in ladder order
+  const tallyLine = (tot) =>
+    Object.values(STATES)
+      .filter((st) => (tot[st.key] || 0) > 0)
+      .map((st, i) => (
+        <span key={st.key}>
+          {i > 0 ? " · " : ""}
+          <span style={{ color: st.color, fontWeight: 700 }}>{fmtDur(tot[st.key])}</span> {st.name.toLowerCase()}
+        </span>
+      ));
 
   const toolTally = {};
   data.checkins
@@ -2338,7 +2572,7 @@ function App() {
         .slice(0, 3)
         .map((t) => ({ id: t.id, text: t.text, imp: effImp(t), virtual: t.virtual || null }));
       const sum = (from, to) => {
-        const tot = { wuwei: 0, fullmind: 0, nope: 0 };
+        const tot = Object.fromEntries(Object.keys(STATES).map((k) => [k, 0]));
         stateIntervals.forEach((v) => {
           const s = Math.max(v.start, from);
           const e = Math.min(v.end, to);
@@ -2677,7 +2911,7 @@ function App() {
     // the recommendation: the best task whose words fit this step — urgent first, then important, dotted, oldest
     const rank = (t) => (effImp(t) === "urgent" ? 0 : effImp(t) === "important" ? 1 : 2);
     const picks =
-      pathLevel <= 2
+      pathLevel <= 3
         ? freeOf(deckKey)
             .filter((t) => stepOf(t, effImp(t)) === pathLevel)
             .sort(
@@ -2689,7 +2923,7 @@ function App() {
             )
         : [];
     const rec = picks.length ? picks[pathSkip % picks.length] : null;
-    const front = pathLevel <= 1 ? rec : null;
+    const front = pathLevel <= 3 ? rec : null;
     // urgents that don't fit this step still show, underneath
     // everything else worth seeing: all urgents, then the other tasks that fit this step (up to 6 rows)
     const pressing = [
@@ -2730,6 +2964,11 @@ function App() {
                   ✎
                 </button>
               </div>
+              {t.first && (
+                <p className="mt-1" style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 13, color: T.sub, paddingLeft: 22, lineHeight: 1.45 }}>
+                  ▸ First: {t.first}
+                </p>
+              )}
               {url && (
                 <a
                   href={url}
@@ -2837,8 +3076,52 @@ function App() {
               <Blaze color={x.color} size={i === pathLevel ? 14 : 10} />
             </span>
           ))}
-          <span style={{ ...mono(9), marginLeft: 6 }}>STEP {toRoman(pathLevel + 1).toUpperCase()} OF IV</span>
+          <span style={{ ...mono(9), marginLeft: 6 }}>STEP {toRoman(pathLevel + 1).toUpperCase()} OF VI</span>
         </div>
+        {(data.reviewPending || []).length > 0 && (
+          <div className="px-4 py-3 mb-3" style={{ ...card, borderLeft: `4px solid ${T.rubric}` }}>
+            <button onClick={() => setReviewOpen(!reviewOpen)} className="w-full flex items-center justify-between" style={{ background: "transparent" }}>
+              <span style={{ ...mono(10, T.rubric) }}>
+                ¶ CLAUDE REVIEWED YOUR LIST · {data.reviewPending.length} SUGGESTION{data.reviewPending.length === 1 ? "" : "S"}
+              </span>
+              <span style={{ ...mono(11, T.rubric) }}>{reviewOpen ? "▾" : "▸"}</span>
+            </button>
+            {reviewOpen && (
+              <div>
+                {data.reviewNote && (
+                  <p className="mt-2" style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 12.5, color: T.sub, lineHeight: 1.5 }}>
+                    {data.reviewNote}
+                  </p>
+                )}
+                {data.reviewLinks > 0 && (
+                  <p className="mt-1" style={{ fontFamily: FONT.body, fontSize: 12, color: T.ww }}>
+                    {data.reviewLinks} link{data.reviewLinks === 1 ? "" : "s"} already added to tasks.
+                  </p>
+                )}
+                {data.reviewPending.map((sg) => {
+                  const st = suggestionText(sg);
+                  return (
+                    <div key={sg.rid} className="mt-2" style={{ borderTop: `1px solid ${T.lineSoft}`, paddingTop: 8 }}>
+                      <p style={{ fontFamily: FONT.body, fontSize: 13.5, fontWeight: 600, color: T.ink }}>{st.name}</p>
+                      <p style={{ fontFamily: FONT.body, fontSize: 13, color: T.ink, lineHeight: 1.45 }}>{st.what}</p>
+                      {sg.why && (
+                        <p style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 11.5, color: T.sub, lineHeight: 1.45 }}>{sg.why}</p>
+                      )}
+                      <div className="flex gap-2 mt-2">
+                        <button onClick={() => decideSuggestion(sg, true)} className="flex-1 py-2" style={btnInk}>
+                          APPLY
+                        </button>
+                        <button onClick={() => decideSuggestion(sg, false)} className="flex-1 py-2" style={btnGhost}>
+                          SKIP
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
         <div style={{ fontFamily: FONT.disp, fontSize: 42, color: P.color, lineHeight: 1.05 }}>{P.name}</div>
         <p style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 13.5, color: T.sub }}>{P.tag}</p>
         <div className="px-4 py-3 mt-3 mb-4" style={{ ...card, borderLeft: `4px solid ${P.color}` }}>
@@ -2862,7 +3145,7 @@ function App() {
           </div>
         )}
 
-        {pathLevel <= 1 &&
+        {pathLevel <= 3 &&
           (rec ? (
             RecCard(rec, picks.length, "THE NEXT THING")
           ) : (
@@ -2885,6 +3168,11 @@ function App() {
                     {TaskLine(t, 13.5)}
                     {t.dot && <span style={{ ...mono(9) }}>●</span>}
                   </div>
+                  {t.first && (
+                    <p style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 11.5, color: T.sub, paddingLeft: 18 }}>
+                      ▸ First: {t.first}
+                    </p>
+                  )}
                   {editTaskId === t.id && editFrom === "deck" ? (
                     TaskEditorFor(deckKey)
                   ) : (
@@ -2923,23 +3211,29 @@ function App() {
           </div>
         )}
 
-        {pathLevel === 2 && (
-          <div className="flex flex-col gap-3">
-            <div className="px-4 py-4" style={{ ...card, borderLeft: `4px solid ${T.ww}` }}>
-              <span style={{ fontFamily: FONT.body, fontSize: 17, fontWeight: 600, color: T.ink }}>Meditate</span>
-              <div className="flex gap-2 mt-3" style={{ flexWrap: "wrap" }}>
-                {MED_OPTIONS.map((o) => (
-                  <button key={o.label} onClick={() => pathMeditate(o.sec)} className="px-3 py-2" style={btnWwOutline}>
-                    {o.label}
-                  </button>
-                ))}
+        {pathLevel === 4 && (
+          <div className="flex flex-col gap-2">
+            {REST_OPTIONS.map((r) => (
+              <div key={r.key} className="px-4 py-3" style={{ ...card, borderLeft: `4px solid ${T.rs}` }}>
+                <span style={{ fontFamily: FONT.body, fontSize: 16, fontWeight: 600, color: T.ink }}>{r.label}</span>
+                <div className="flex gap-2 mt-2" style={{ flexWrap: "wrap" }}>
+                  {(r.key === "meditate" ? [{ m: 5 / 60, l: "5 SEC" }, ...r.mins.map((m) => ({ m, l: m + " MIN." }))] : r.mins.map((m) => ({ m, l: m + " MIN." }))).map((o) => (
+                    <button
+                      key={o.l}
+                      onClick={() => (r.key === "meditate" ? pathMeditate(Math.round(o.m * 60)) : pathRest(r, o.m))}
+                      className="flex-1 py-2"
+                      style={btnWwOutline}
+                    >
+                      {o.l}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-            {rec && RecCard(rec, picks.length, "OR ONE SIMPLE THING")}
+            ))}
           </div>
         )}
 
-        {pathLevel === 3 && sItem && (() => {
+        {pathLevel === 5 && sItem && (() => {
           const done = tried.includes(sItem);
           const isMed = /medit/i.test(sItem);
           const isMove = !isMed && /exercis|miles|\brun\b|otf/i.test(sItem);
@@ -2986,13 +3280,13 @@ function App() {
             </div>
           );
         })()}
-        {pathLevel === 3 && stack.length > 1 && (
+        {pathLevel === 5 && stack.length > 1 && (
           <button onClick={advance} className="w-full py-3 mt-2" style={btnGhost}>
             NEXT ▸
           </button>
         )}
 
-        {pathAsk && front && pathLevel <= 1 && (
+        {pathAsk && front && pathLevel <= 3 && (
           <div className="px-4 py-3 mt-3" style={{ ...card, borderLeft: `4px solid ${T.fm}` }}>
             <p style={{ ...mono(10, T.fm) }}>BEFORE YOU STEP DOWN</p>
             <p className="mt-1" style={{ fontFamily: FONT.body, fontSize: 14, color: T.ink, lineHeight: 1.5 }}>
@@ -3010,9 +3304,9 @@ function App() {
           </div>
         )}
 
-        {pathLevel < 3 && !pathAsk && (
+        {pathLevel < 5 && !pathAsk && (
           <button onClick={tooBig} className="w-full py-3 mt-5" style={{ ...btnGhost, fontSize: 11.5 }}>
-            {pathLevel === 2 ? "STILL TOO MUCH ▾" : "SEEMS LIKE TOO BIG A LIFT ▾"}
+            {pathLevel === 4 ? "STILL TOO MUCH ▾" : "SEEMS LIKE TOO BIG A LIFT ▾"}
           </button>
         )}
         {pathLevel > 0 && !pathClimb && (
@@ -4375,9 +4669,7 @@ function App() {
                 </button>
                 {open && (
                   <p className="mt-1" style={{ fontFamily: FONT.body, fontSize: 11.5, color: T.sub, paddingLeft: 60 }}>
-                    <span style={{ color: T.ww, fontWeight: 700 }}>{fmtDur(day.totals.wuwei)}</span> wu wei ·{" "}
-                    <span style={{ color: T.fm, fontWeight: 700 }}>{fmtDur(day.totals.fullmind)}</span> full mind ·{" "}
-                    <span style={{ color: T.np, fontWeight: 700 }}>{fmtDur(day.totals.nope)}</span> nope
+                    {tallyLine(day.totals)}
                   </p>
                 )}
               </div>
@@ -4385,9 +4677,7 @@ function App() {
           })}
         {data.checkins.length > 0 && (
           <p className="mt-1" style={{ fontFamily: FONT.body, fontSize: 11.5, color: T.ink }}>
-            Week: <span style={{ color: T.ww, fontWeight: 700 }}>{fmtDur(weekStateTotals.wuwei)}</span> wu wei ·{" "}
-            <span style={{ color: T.fm, fontWeight: 700 }}>{fmtDur(weekStateTotals.fullmind)}</span> full mind ·{" "}
-            <span style={{ color: T.np, fontWeight: 700 }}>{fmtDur(weekStateTotals.nope)}</span> nope
+            Week: {tallyLine(weekStateTotals)}
           </p>
         )}
       </div>
@@ -4568,7 +4858,7 @@ function App() {
                   style={{ borderTop: `1px solid ${T.lineSoft}`, paddingTop: 10 }}
                 >
                   {e.type === "checkin" && (
-                    <div className="flex gap-2">
+                    <div className="flex gap-2" style={{ flexWrap: "wrap" }}>
                       {Object.values(STATES).map((s) => (
                         <button
                           key={s.key}
@@ -4938,6 +5228,44 @@ function App() {
           {row("MILES FLOOR / 14 DAYS", "mileFloor")}
           {row("DAILY REVIEW AT", "reviewAt", "time")}
           {row("AI LIST EVERY (DAYS)", "aiEvery")}
+          <div className="px-4 py-3" style={card}>
+            <p style={{ ...mono(10) }}>CLAUDE'S TASK REVIEW · THU &amp; SUN</p>
+            <p className="mt-1" style={{ fontFamily: FONT.body, fontSize: 12.5, color: syncKey ? (syncStatus && !syncStatus.ok ? T.np : T.ww) : T.sub, lineHeight: 1.45 }}>
+              {!syncKey
+                ? "Off — paste your sync key below to turn it on."
+                : syncStatus && !syncStatus.ok
+                ? `Not syncing: ${syncStatus.msg}.`
+                : syncStatus
+                ? `On · synced ${fmtTime(syncStatus.at)} ✓`
+                : "On · syncing…"}
+              {data.reviewAt ? ` Last review ${fmtDay(new Date(data.reviewAt).getTime())}.` : ""}
+            </p>
+            <div className="flex gap-2 mt-2">
+              <input
+                type="password"
+                value={syncKeyDraft}
+                onChange={(e) => setSyncKeyDraft(e.target.value)}
+                placeholder={syncKey ? "Key saved — paste a new one to replace" : "github_pat_…"}
+                className="flex-1 px-2 py-1"
+                style={inputS13}
+              />
+              <button onClick={saveSyncKey} className="px-3 py-1 shrink-0" style={btnInk}>
+                SAVE
+              </button>
+            </div>
+            {syncKey && (
+              <button
+                onClick={() => {
+                  pushTasks(true);
+                  pullReview();
+                }}
+                className="mt-2"
+                style={{ ...mono(9, T.ww), background: "transparent" }}
+              >
+                SYNC NOW ↻
+              </button>
+            )}
+          </div>
           {MM && (
             <button
               onClick={() => {
@@ -5288,7 +5616,7 @@ function App() {
                   {medDoor ? "KEEP GOING" : "BACK TO THE PATH"}
                 </button>
               </div>
-              {medDoor && pathLevel < 3 && (
+              {medDoor && pathLevel < 5 && (
                 <button
                   onClick={() => {
                     closeMeditation();
