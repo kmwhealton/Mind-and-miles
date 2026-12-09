@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261208-192931 -->
+<!-- build 20261208-193953 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -1628,6 +1628,33 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, data]);
 
+  // ————— which step each free task lives on right now —————
+  // Wu Wei always holds at least three when the list has them: if it has fewer of its own
+  // (Big, or Wu Wei-worded and urgent/dotted), it takes the most pressing tasks from below —
+  // urgent, then dotted, then important — and those leave Full Mind / Busy Hands, so stepping
+  // down still shows something different.
+  const stepAssign = () => {
+    const free = freeOf(deckKey);
+    const m = {};
+    free.forEach((t) => (m[t.id] = stepOf(t, effImp(t))));
+    const own = free.filter((t) => m[t.id] === 0).length;
+    if (own < 3) {
+      const r = (t) => (effImp(t) === "urgent" ? 0 : t.dot ? 1 : effImp(t) === "important" ? 2 : 3);
+      free
+        .filter((t) => m[t.id] === 1 || m[t.id] === 2)
+        .sort(
+          (a, b) =>
+            r(a) - r(b) ||
+            m[a.id] - m[b.id] ||
+            (fitOf(a) === "wuwei" ? 0 : 1) - (fitOf(b) === "wuwei" ? 0 : 1) ||
+            (a.created || 0) - (b.created || 0)
+        )
+        .slice(0, 3 - own)
+        .forEach((t) => (m[t.id] = 0));
+    }
+    return m;
+  };
+
   // ————— sync with the private repo —————
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -1636,7 +1663,9 @@ function App() {
       ...opts,
       headers: { Authorization: "Bearer " + syncKey, Accept: "application/vnd.github+json", ...(opts.headers || {}) },
     });
-  const syncPayload = (d) => ({
+  const syncPayload = (d) => {
+    const stepMapNow = stepAssign();
+    return {
     app: "Mind & Miles",
     tasks: (d.tasks.home || [])
       .filter((t) => t.state === "open")
@@ -1649,7 +1678,7 @@ function App() {
         urgentOn: t.urgentAt ? new Date(t.urgentAt).toISOString().slice(0, 10) : null,
         created: t.created ? new Date(t.created).toISOString().slice(0, 10) : null,
         first: t.first || null,
-        step: PATH[stepOf(t, effImp(t))].name,
+        step: PATH[stepMapNow[t.id] != null ? stepMapNow[t.id] : stepOf(t, effImp(t))].name,
       })),
     recentlyDone: (d.taskLog || [])
       .filter((x) => x.how === "done" && x.ts > Date.now() - 14 * 864e5)
@@ -1657,7 +1686,8 @@ function App() {
       .map((x) => x.text),
     lastReviewApplied: d.reviewId || null,
     skipped: (d.reviewSkipped || []).slice(0, 100),
-  });
+    };
+  };
   const pushTasks = async (force) => {
     if (!syncKey) return;
     const body = syncPayload(dataRef.current);
@@ -2894,10 +2924,11 @@ function App() {
     const urgentDeck = deckFor(deckKey, "nope");
     // the recommendation: the best task whose words fit this step — urgent first, then important, dotted, oldest
     const rank = (t) => (effImp(t) === "urgent" ? 0 : effImp(t) === "important" ? 1 : 2);
+    const stepMap = stepAssign();
     const picks =
       pathLevel <= 3
         ? freeOf(deckKey)
-            .filter((t) => stepOf(t, effImp(t)) === pathLevel)
+            .filter((t) => stepMap[t.id] === pathLevel)
             .sort(
               (a, b) =>
                 rank(a) - rank(b) ||
