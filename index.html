@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261207-090418 -->
+<!-- build 20261208-192931 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -180,11 +180,9 @@ const DEFAULT_SETTINGS = {
   otfMiles: 2.5,
   impCap: 30,
   mileFloor: 20,
-  reviewAt: "08:00",
   aiEvery: 3, // days between appearances of "Improve AI productivity" on the deck
   autoOpen: true,
 };
-const DAILY_REVIEW_TEXT = "Review notes for actions";
 // the old work stack — kept only so saved data still loads; never shown
 const DEFAULT_WORK_STACK = [
   "Meditate",
@@ -1619,30 +1617,16 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, data, minuteTick]);
 
-  // ————— the daily review —————
-  // at the appointed hour each day, an urgent task appears on the deck
+  // ————— the daily review is gone —————
+  // clear any open "Review notes for actions" copies the old daily review left behind
   useEffect(() => {
     if (!loaded) return;
-    const at = String(S.reviewAt || "").trim();
-    if (!at) return;
-    const parts = at.split(":");
-    const due = new Date();
-    due.setHours(Number(parts[0]) || 0, Number(parts[1]) || 0, 0, 0);
-    if (Date.now() < due.getTime()) return;
-    const stamp = "review:" + due.toDateString();
     const home = data.tasks.home || [];
-    // once a day, ever — deleting or sweeping it away must not bring it back
-    if (data.reviewMade === stamp) return;
-    if (home.some((t) => t.daily === stamp)) return commit({ ...data, reviewMade: stamp });
-    // yesterday's untouched copy doesn't pile up
-    const kept = home.filter((t) => !(t.daily && String(t.daily).startsWith("review:") && t.state === "open"));
-    const fresh = {
-      ...newTaskObj(DAILY_REVIEW_TEXT, "urgent", "small", null, false),
-      daily: stamp,
-      created: due.getTime(),
-    };
-    commit({ ...data, reviewMade: stamp, tasks: { ...data.tasks, home: [...kept, fresh] } });
-  }, [loaded, minuteTick, data, S.reviewAt]);
+    const left = home.filter((t) => t.daily && String(t.daily).startsWith("review:") && t.state === "open");
+    if (!left.length) return;
+    commit({ ...data, tasks: { ...data.tasks, home: home.filter((t) => !left.includes(t)) } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, data]);
 
   // ————— sync with the private repo —————
   const dataRef = useRef(data);
@@ -5226,7 +5210,6 @@ function App() {
           {row("OTF TREAD MILES", "otfMiles")}
           {row("IMPORTANT CAP", "impCap")}
           {row("MILES FLOOR / 14 DAYS", "mileFloor")}
-          {row("DAILY REVIEW AT", "reviewAt", "time")}
           {row("AI LIST EVERY (DAYS)", "aiEvery")}
           <div className="px-4 py-3" style={card}>
             <p style={{ ...mono(10) }}>CLAUDE'S TASK REVIEW · THU &amp; SUN</p>
