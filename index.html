@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261213-062215 -->
+<!-- build 20261213-072615 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -1453,7 +1453,7 @@ function App() {
   //   3. normal tasks tagged with the current mental state
   // Resolve the front task (done / later / keep on deck) and the next one steps up.
   const effImp = (t) =>
-    t.imp === "urgent" || (t.imp === "important" && t.urgentAt && t.urgentAt <= now)
+    t.imp === "urgent" || (t.urgentAt && t.urgentAt <= now)
       ? "urgent"
       : t.imp === "important"
       ? "important"
@@ -1962,7 +1962,7 @@ function App() {
   const addQuick = () => {
     const v = qaText.trim();
     if (!v) return;
-    const when = qaImp === "important" && qaDate ? new Date(qaDate + "T09:00").getTime() : null;
+    const when = qaImp !== "urgent" && qaDate ? new Date(qaDate + "T09:00").getTime() : null;
     setTasks("home", [...(data.tasks.home || []), newTaskObj(v, qaImp, qaMind, when, false)]);
     setQaText("");
     setQaDate("");
@@ -1980,7 +1980,7 @@ function App() {
     const v = editTaskText.trim();
     if (!v || !editTaskId) return;
     const when =
-      editTaskImp === "important" && editTaskDate
+      editTaskImp !== "urgent" && editTaskDate
         ? new Date(editTaskDate + "T09:00").getTime()
         : null;
     // a date already past would make it urgent again the moment it saves — drop it
@@ -2015,6 +2015,8 @@ function App() {
           created: Date.now(),
           // Later hides it a while; Worked on it keeps it in play, just at the back
           benchUntil: how === "later" ? Date.now() + LATER_BENCH_MS : null,
+          // just worked on: stays on the list but lets something else come first for a while
+          worked: how === "worked" ? Date.now() : t.worked || null,
           dot: null,
         },
       ];
@@ -2675,7 +2677,7 @@ function App() {
     setEditFrom("deck");
   };
   const TaskEditorFor = (activeKey) => (
-    <div className="mt-2 flex flex-col gap-2">
+    <div className="mt-2 flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
       <input
         value={editTaskText}
         onChange={(e) => setEditTaskText(e.target.value)}
@@ -2710,7 +2712,7 @@ function App() {
           </button>
         ))}
       </div>
-      {editTaskImp === "important" && (
+      {editTaskImp !== "urgent" && (
         <div className="flex items-center gap-2">
           <label style={{ ...mono(9) }}>URGENT ON</label>
           <input
@@ -2728,6 +2730,18 @@ function App() {
         </button>
         <button onClick={() => setEditTaskId(null)} className="flex-1 py-2" style={btnGhost}>
           CANCEL
+        </button>
+        <button
+          onClick={() => {
+            const id = editTaskId;
+            setEditTaskId(null);
+            deleteTask(activeKey, id);
+            ping("Deleted");
+          }}
+          className="px-3 py-2 shrink-0"
+          style={{ ...btnGhost, color: T.np, borderColor: T.np }}
+        >
+          DELETE ✕
         </button>
       </div>
     </div>
@@ -2932,12 +2946,14 @@ function App() {
     // the recommendation: the best task whose words fit this step — urgent first, then important, dotted, oldest
     const rank = (t) => (effImp(t) === "urgent" ? 0 : effImp(t) === "important" ? 1 : 2);
     const stepMap = stepAssign();
+    const recentlyWorked = (t) => t.worked && Date.now() - t.worked < LATER_BENCH_MS;
     const picks =
       pathLevel <= 3
         ? freeOf(deckKey)
             .filter((t) => stepMap[t.id] === pathLevel)
             .sort(
               (a, b) =>
+                (recentlyWorked(a) ? 1 : 0) - (recentlyWorked(b) ? 1 : 0) ||
                 rank(a) - rank(b) ||
                 (a.dot ? 0 : 1) - (b.dot ? 0 : 1) ||
                 (a.dot || 0) - (b.dot || 0) ||
@@ -3095,7 +3111,11 @@ function App() {
                 <span className="shrink-0 mt-1">{tierGlyph(bg)}</span>
                 {TaskLine(bg, 15.5)}
                 {bg.dot && <span style={{ ...mono(9) }}>●</span>}
+                <button onClick={() => startTaskEdit(bg)} className="shrink-0" style={{ ...mono(11, T.rubric), background: "transparent" }}>
+                  ✎
+                </button>
               </div>
+              {editTaskId === bg.id && editFrom === "deck" && TaskEditorFor(deckKey)}
               {bg.first && (
                 <p className="mt-1" style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 12.5, color: T.sub, paddingLeft: 22 }}>
                   ▸ First: {bg.first}
@@ -4216,6 +4236,18 @@ function App() {
                       >
                         CANCEL
                       </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditTaskId(null);
+                          deleteTask(activeKey, t.id);
+                          ping("Deleted");
+                        }}
+                        className="shrink-0"
+                        style={{ ...mono(9, T.np), background: "transparent" }}
+                      >
+                        DELETE ✕
+                      </button>
                     </>
                   ) : (
                     <>
@@ -4279,7 +4311,7 @@ function App() {
                         </button>
                       ))}
                     </div>
-                    {editTaskImp === "important" && (
+                    {editTaskImp !== "urgent" && (
                       <div className="flex items-center gap-2">
                         <label style={{ ...mono(9) }}>URGENT ON</label>
                         <input
@@ -5898,7 +5930,7 @@ function App() {
               ))}
               <span style={{ ...mono(9, T.sub), marginLeft: 4 }}>{SIZES[qaMind].hint}</span>
             </div>
-            {qaImp === "important" && (
+            {qaImp !== "urgent" && (
               <div className="flex items-center gap-2 mt-2">
                 <label style={{ ...mono(9) }}>URGENT ON (OPT.)</label>
                 <input
