@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261208-193953 -->
+<!-- build 20261213-061457 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -604,6 +604,8 @@ function App() {
   const [pathAsk, setPathAsk] = useState(false); // "too big a lift": offering two minutes first
   const [pathClimb, setPathClimb] = useState(false); // something got done: offer a step up
   const [pathSkip, setPathSkip] = useState(0); // "a different one" on the path
+  const [bgOn, setBgOn] = useState(false); // a background task to work while the main one waits
+  const [bgSkip, setBgSkip] = useState(0);
   const [pathState, setPathState] = useState(null);
   const [syncKey, setSyncKey] = useState(() => {
     try {
@@ -3043,11 +3045,72 @@ function App() {
                   A DIFFERENT ONE ▸
                 </button>
               )}
+              {!bgOn && (
+                <button
+                  onClick={() => {
+                    setBgSkip(0);
+                    setBgOn(true);
+                  }}
+                  className="w-full py-2 mt-2"
+                  style={{ ...btnGhost, color: T.ti, borderColor: T.ti }}
+                >
+                  WAITING ON IT? GIVE ME A BACKGROUND TASK ▸
+                </button>
+              )}
             </>
           )}
         </div>
       );
     };
+    // ——— background task: something light to work while the main task waits (a build, a reply, a download) ———
+    // the next dotted task (latest dot first) if it's small, then urgent, important, normal small tasks — never Big, never a read/watch
+    const bgRank = (t) => (t.dot ? 0 : effImp(t) === "urgent" ? 1 : effImp(t) === "important" ? 2 : 3);
+    const bgCands = freeOf(deckKey)
+      .filter((t) => (!rec || t.id !== rec.id) && sizeOf(t) === "small" && fitOf(t) !== "simple")
+      .sort((a, b) => bgRank(a) - bgRank(b) || (a.dot && b.dot ? b.dot - a.dot : 0) || (a.created || 0) - (b.created || 0));
+    const bg = bgOn && bgCands.length ? bgCands[bgSkip % bgCands.length] : null;
+    const BgCard = () =>
+      !bgOn ? null : (
+        <div className="px-4 py-4 mb-3" style={{ ...card, borderLeft: `4px solid ${T.ti}` }}>
+          <div className="flex items-center justify-between">
+            <p style={{ ...mono(10, T.ti) }}>
+              IN THE BACKGROUND · WHILE YOU WAIT{bgCands.length > 1 ? ` · ${(bgSkip % bgCands.length) + 1} OF ${bgCands.length}` : ""}
+            </p>
+            <button onClick={() => setBgOn(false)} style={{ ...mono(11), background: "transparent" }}>
+              ✕
+            </button>
+          </div>
+          {!bg ? (
+            <p className="mt-2" style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 13, color: T.sub }}>
+              Nothing light enough on the list right now.
+            </p>
+          ) : (
+            <>
+              <div className="flex items-start gap-2 mt-2">
+                <span className="shrink-0 mt-1">{tierGlyph(bg)}</span>
+                {TaskLine(bg, 15.5)}
+                {bg.dot && <span style={{ ...mono(9) }}>●</span>}
+              </div>
+              {bg.first && (
+                <p className="mt-1" style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 12.5, color: T.sub, paddingLeft: 22 }}>
+                  ▸ First: {bg.first}
+                </p>
+              )}
+              <div className="flex gap-2 mt-3">
+                <button onClick={() => resolveTask(deckKey, bg.id, "worked")} className="flex-1 py-2" style={btnWwOutline}>
+                  WORKED ON IT
+                </button>
+                <button onClick={() => setBgSkip(bgSkip + 1)} className="flex-1 py-2" style={btnGhost}>
+                  ANOTHER ▸
+                </button>
+                <button onClick={() => resolveTask(deckKey, bg.id, "done")} className="px-3 py-2 shrink-0" style={btnWw}>
+                  DONE ✓
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      );
     const current = data.checkins.find((c) => c.id === activeCheckin);
     const tried = current ? current.tried || [] : [];
     // step iii: one small thing
@@ -3162,7 +3225,10 @@ function App() {
 
         {pathLevel <= 3 &&
           (rec ? (
-            RecCard(rec, picks.length, "THE NEXT THING")
+            <>
+              {RecCard(rec, picks.length, "THE NEXT THING")}
+              {BgCard()}
+            </>
           ) : (
             <div className="px-4 py-4 mb-3" style={{ ...card, borderLeft: `4px solid ${P.color}` }}>
               <p style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 13.5, color: T.sub }}>
