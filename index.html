@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.json?v=3">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
-<!-- build 20261213-061457 -->
+<!-- build 20261213-062215 -->
 <style>
 *,*::before,*::after{box-sizing:border-box}body{margin:0}button{font:inherit;border:none;cursor:pointer;padding:0}input,textarea{font:inherit}img,svg{display:block;max-width:100%}
 .flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1 1 0%}
@@ -369,8 +369,9 @@ const REST_OPTIONS = [
   { key: "meditate", label: "Meditate", mins: [5, 12, 30], line: "Nothing to do. Nowhere to be." },
   { key: "nap", label: "Nap", mins: [20, 30, 45], line: "Lie down. The bell will wake you." },
   { key: "move", label: "Walk / exercise", mins: [15, 30, 60], line: "Go move. The bell will call you back." },
-  { key: "still", label: "Just stop", mins: [10, 20, 30], line: "No phone, no task. Just stop." },
+  { key: "still", label: "Just stop", mins: [10, 20, 30, 60, 120], line: "No task. Just stop." },
 ];
+const minLabel = (m) => (m >= 60 ? m / 60 + (m === 60 ? " HOUR" : " HOURS") : m + " MIN.");
 const breakSummary = (b) => {
   const parts = [];
   if (b.talked) parts.push("talked it through");
@@ -606,6 +607,7 @@ function App() {
   const [pathSkip, setPathSkip] = useState(0); // "a different one" on the path
   const [bgOn, setBgOn] = useState(false); // a background task to work while the main one waits
   const [bgSkip, setBgSkip] = useState(0);
+  const [medRestKey, setMedRestKey] = useState(null); // which rest is on the timer ("still" shows the Nope stack)
   const [pathState, setPathState] = useState(null);
   const [syncKey, setSyncKey] = useState(() => {
     try {
@@ -1021,6 +1023,7 @@ function App() {
     startMeditation(min * 60, null);
     setMedOrigin("path");
     setMedLine(r.line);
+    setMedRestKey(r.key);
   };
   const pathDoor = (text) => {
     startDoor(text);
@@ -1122,6 +1125,7 @@ function App() {
     setMedDone(false);
     setMedDoor(null);
     setMedLine(null);
+    setMedRestKey(null);
   };
 
   // ————— done for now —————
@@ -1208,6 +1212,7 @@ function App() {
     startMeditation(min * 60, null);
     setMedOrigin("break");
     setMedLine(r.line);
+    setMedRestKey(r.key);
   };
   const finishBreak = (next) => {
     if (medOpen) closeMeditation();
@@ -3298,7 +3303,7 @@ function App() {
               <div key={r.key} className="px-4 py-3" style={{ ...card, borderLeft: `4px solid ${T.rs}` }}>
                 <span style={{ fontFamily: FONT.body, fontSize: 16, fontWeight: 600, color: T.ink }}>{r.label}</span>
                 <div className="flex gap-2 mt-2" style={{ flexWrap: "wrap" }}>
-                  {(r.key === "meditate" ? [{ m: 5 / 60, l: "5 SEC" }, ...r.mins.map((m) => ({ m, l: m + " MIN." }))] : r.mins.map((m) => ({ m, l: m + " MIN." }))).map((o) => (
+                  {(r.key === "meditate" ? [{ m: 5 / 60, l: "5 SEC" }, ...r.mins.map((m) => ({ m, l: minLabel(m) }))] : r.mins.map((m) => ({ m, l: minLabel(m) }))).map((o) => (
                     <button
                       key={o.l}
                       onClick={() => (r.key === "meditate" ? pathMeditate(Math.round(o.m * 60)) : pathRest(r, o.m))}
@@ -3708,10 +3713,10 @@ function App() {
             {REST_OPTIONS.map((r) => (
               <div key={r.key} className="px-4 py-3" style={{ ...card, borderLeft: `4px solid ${T.ww}` }}>
                 <span style={{ fontFamily: FONT.body, fontSize: 15, fontWeight: 600, color: T.ink }}>{r.label}</span>
-                <div className="flex gap-2 mt-2">
+                <div className="flex gap-2 mt-2" style={{ flexWrap: "wrap" }}>
                   {r.mins.map((m) => (
                     <button key={m} onClick={() => startRest(r, m)} className="flex-1 py-2" style={btnWwOutline}>
-                      {m} MIN.
+                      {minLabel(m)}
                     </button>
                   ))}
                 </div>
@@ -5625,6 +5630,33 @@ function App() {
                   {medDoor}
                 </p>
               )}
+              {medRestKey === "still" && (() => {
+                const cur = data.checkins.find((c) => c.id === activeCheckin);
+                const triedNow = cur ? cur.tried || [] : [];
+                return (
+                  <div className="w-full mt-3" style={{ maxWidth: 320 }}>
+                    <p className="text-center" style={{ ...mono(9, T.np) }}>THE NOPE STACK · IF YOU NEED SOMETHING</p>
+                    <div className="flex flex-col gap-1 mt-2" style={{ maxHeight: "34vh", overflowY: "auto" }}>
+                      {(data.stacks.off || []).map((item, i) => {
+                        const done = triedNow.includes(item);
+                        return (
+                          <button
+                            key={i}
+                            onClick={() => markTried(item)}
+                            className="w-full text-left px-3 py-2 flex items-center gap-2"
+                            style={{ ...card, opacity: done ? 0.55 : 1, borderLeft: `3px solid ${T.np}` }}
+                          >
+                            <span style={{ ...mono(10, done ? T.sub : T.np), width: 30, letterSpacing: 0 }}>
+                              {done ? "✓" : toRoman(i + 1) + "."}
+                            </span>
+                            <span style={{ fontFamily: FONT.body, fontSize: 13.5, color: T.ink }}>{item}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
               <p
                 className="mt-2 text-center"
                 style={{ fontFamily: FONT.body, fontStyle: "italic", fontSize: 10.5, color: T.sub, opacity: 0.8 }}
